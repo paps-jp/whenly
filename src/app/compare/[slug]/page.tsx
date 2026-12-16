@@ -6,12 +6,14 @@ import { Icon, IconBadge } from "@/components/Icons";
 import { comparePagesForLocale, getCompareLabels, getComparePage } from "@/lib/compare";
 import { FEATURED_USE_CASES, USE_CASE_ICONS } from "@/lib/use-cases";
 import {
+  COMPARE_INDEX_PATH,
   COMPARE_SLUGS,
   EYECATCH_SIZE,
   eyecatchPath,
   getMessages,
   interpolate,
   isCompareSlug,
+  localizedPath,
   pathForCompare,
   pathForUseCase,
 } from "@/lib/i18n";
@@ -62,14 +64,21 @@ export default async function ComparePage({
   const L = m.landing;
   const others = comparePagesForLocale(page.locale).filter((p) => p.slug !== slug);
   const pageUrl = `${baseUrl}${pathForCompare(slug)}`;
+  // このページの言語のURLへリンクする(英語の比較ページからは /en/... へ)。
+  const lp = (pathname: string) => localizedPath(page.locale, pathname);
+  // 比較のまとめページは日本語のみ。
+  const hasIndex = page.locale === "ja";
 
   const jsonLd = [
     {
       "@context": "https://schema.org",
       "@type": "BreadcrumbList",
       itemListElement: [
-        { "@type": "ListItem", position: 1, name: "whenly", item: `${baseUrl}/` },
-        { "@type": "ListItem", position: 2, name: page.heading, item: pageUrl },
+        { "@type": "ListItem", position: 1, name: "whenly", item: `${baseUrl}${lp("/")}` },
+        ...(hasIndex
+          ? [{ "@type": "ListItem", position: 2, name: T.breadcrumb, item: `${baseUrl}${COMPARE_INDEX_PATH}` }]
+          : []),
+        { "@type": "ListItem", position: hasIndex ? 3 : 2, name: page.heading, item: pageUrl },
       ],
     },
     {
@@ -93,12 +102,20 @@ export default async function ComparePage({
       <nav aria-label="breadcrumb" className="text-xs text-slate-400">
         <ol className="flex flex-wrap items-center gap-1.5">
           <li>
-            <Link href="/" className="hover:text-indigo-600 hover:underline">
+            <Link href={lp("/")} className="hover:text-indigo-600 hover:underline">
               {L.navHome}
             </Link>
           </li>
           <li aria-hidden="true">/</li>
-          <li>{T.breadcrumb}</li>
+          <li>
+            {hasIndex ? (
+              <Link href={COMPARE_INDEX_PATH} className="hover:text-indigo-600 hover:underline">
+                {T.breadcrumb}
+              </Link>
+            ) : (
+              T.breadcrumb
+            )}
+          </li>
           <li aria-hidden="true">/</li>
           <li className="text-slate-600">{page.heading}</li>
         </ol>
@@ -246,7 +263,7 @@ export default async function ComparePage({
             {FEATURED_USE_CASES.slice(0, 5).map((s) => (
               <li key={s}>
                 <Link
-                  href={pathForUseCase(s)}
+                  href={lp(pathForUseCase(s))}
                   className="flex items-center gap-3 rounded-xl border border-slate-100 bg-white/80 px-4 py-3 text-sm font-medium text-slate-700 transition-colors hover:border-indigo-200 hover:bg-indigo-50/50"
                 >
                   <IconBadge name={USE_CASE_ICONS[s]} className="h-8 w-8 rounded-lg" />
@@ -255,7 +272,7 @@ export default async function ComparePage({
               </li>
             ))}
             <li>
-              <Link href="/use" className="inline-block px-1 text-sm font-semibold text-indigo-600 hover:underline">
+              <Link href={lp("/use")} className="inline-block px-1 text-sm font-semibold text-indigo-600 hover:underline">
                 {m.useCasePage.viewAll} →
               </Link>
             </li>

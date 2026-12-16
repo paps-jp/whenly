@@ -177,14 +177,49 @@ export function pathForCompare(slug: CompareSlug): string {
   return `/compare/${slug}`;
 }
 
+// 比較ページの一覧(日本語のツール比較まとめ)。
+export const COMPARE_INDEX_PATH = "/compare";
+
+// 幹事・日程調整ガイド(/guide/<slug>)。日本語のみで提供する読み物。
+// 本文は src/lib/guides/ に置く。
+export const GUIDE_INDEX_PATH = "/guide";
+
+export const GUIDE_SLUGS = [
+  "nittei-chousei-mail",
+  "henshin-bunrei",
+  "saisoku-bunrei",
+  "kaigi-nittei-chousei",
+  "nomikai-kanji",
+  "bounenkai-kanji",
+  "dousoukai-kanji",
+  "kangeikai-annai",
+  "line-shukketsu-bunrei",
+  "kouhobi-dashikata",
+  "shukketsuhyou-tsukurikata",
+  "oozei-nittei-chousei",
+] as const;
+
+export type GuideSlug = (typeof GUIDE_SLUGS)[number];
+
+export function isGuideSlug(value: string): value is GuideSlug {
+  return (GUIDE_SLUGS as readonly string[]).includes(value);
+}
+
+export function pathForGuide(slug: GuideSlug): string {
+  return `${GUIDE_INDEX_PATH}/${slug}`;
+}
+
 // 表示言語を固定するページ。proxy が Cookie / Accept-Language より優先して適用する。
-// 運営情報ページは日本語のみ、比較ページは対象ツールの言語で提供する。
+// 運営情報ページとガイドは日本語のみ、比較ページは対象ツールの言語で提供する。
 export const FIXED_LOCALE_PATHS: Readonly<Record<string, Locale>> = {
   "/about": "ja",
   "/security": "ja",
   "/privacy": "ja",
   "/terms": "ja",
+  [COMPARE_INDEX_PATH]: "ja",
   ...Object.fromEntries(COMPARE_SLUGS.map((slug) => [pathForCompare(slug), COMPARE_LOCALES[slug]])),
+  [GUIDE_INDEX_PATH]: "ja",
+  ...Object.fromEntries(GUIDE_SLUGS.map((slug) => [pathForGuide(slug), "ja" as Locale])),
 };
 
 // 言語別のアイキャッチ画像(トップの hero と OGP で共用、1600x840)。

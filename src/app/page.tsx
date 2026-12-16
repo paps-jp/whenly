@@ -5,7 +5,8 @@ import { StartGuestOrganizerForm } from "@/components/StartGuestOrganizerForm";
 import { IconBadge, type IconName } from "@/components/Icons";
 import { comparePagesForLocale } from "@/lib/compare";
 import { FEATURED_USE_CASES, USE_CASE_ICONS } from "@/lib/use-cases";
-import { pathForCompare, pathForUseCase } from "@/lib/i18n";
+import { FEATURED_GUIDES, getGuide } from "@/lib/guides";
+import { GUIDE_INDEX_PATH, localizedPath, pathForCompare, pathForGuide, pathForUseCase } from "@/lib/i18n";
 import { getLocale, getServerMessages } from "@/lib/i18n/server";
 
 const cardClass =
@@ -16,6 +17,11 @@ export default async function Home() {
   const m = await getServerMessages();
   const L = m.landing;
   const compares = comparePagesForLocale(locale);
+  // 公開ページへの内部リンクは表示中の言語のURL(/en/...)にする。プレフィックスなしだと
+  // クローラーには日本語ページへのリンクに見え、各言語のページ同士がつながらない。
+  const lp = (pathname: string) => localizedPath(locale, pathname);
+  // 幹事ガイドは日本語のみなので、日本語表示のときだけ案内する。
+  const guides = locale === "ja" ? FEATURED_GUIDES.map(getGuide) : [];
 
   const steps = [
     { title: L.step1Title, body: L.step1Body },
@@ -101,13 +107,13 @@ export default async function Home() {
             <StartGuestOrganizerForm label={m.common.startWithoutAccount} />
             <div className="flex gap-2">
               <Link
-                href="/login"
+                href={lp("/login")}
                 className="flex-1 rounded-full border border-slate-200 px-4 py-2.5 text-center text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50"
               >
                 {m.common.login}
               </Link>
               <Link
-                href="/signup"
+                href={lp("/signup")}
                 className="flex-1 rounded-full border border-slate-200 px-4 py-2.5 text-center text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50"
               >
                 {m.common.signup}
@@ -121,13 +127,13 @@ export default async function Home() {
           <p className="mt-1 text-sm text-slate-500">{m.home.participantDescription}</p>
           <div className="mt-5 flex flex-col gap-2">
             <Link
-              href="/member/login"
+              href={lp("/member/login")}
               className="rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2.5 text-center text-sm font-semibold text-white shadow-sm shadow-indigo-300/50 transition-all hover:brightness-110 active:scale-[0.98]"
             >
               {m.common.login}
             </Link>
             <Link
-              href="/member/signup"
+              href={lp("/member/signup")}
               className="rounded-full border border-slate-200 px-4 py-2.5 text-center text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50"
             >
               {m.common.signup}
@@ -183,7 +189,7 @@ export default async function Home() {
           {useCases.map((u) => (
             <li key={u.slug}>
               <Link
-                href={pathForUseCase(u.slug)}
+                href={lp(pathForUseCase(u.slug))}
                 className="flex items-center gap-3 rounded-xl border border-slate-100 bg-white/80 px-4 py-3 text-sm font-medium text-slate-700 transition-colors hover:border-indigo-200 hover:bg-indigo-50/50"
               >
                 <IconBadge name={u.icon} className="h-8 w-8 shrink-0 rounded-lg" />
@@ -194,7 +200,7 @@ export default async function Home() {
           ))}
         </ul>
         <p className="mt-4 text-center">
-          <Link href="/use" className="text-sm font-semibold text-indigo-600 hover:underline">
+          <Link href={lp("/use")} className="text-sm font-semibold text-indigo-600 hover:underline">
             {m.useCasePage.viewAll} →
           </Link>
         </p>
@@ -239,6 +245,37 @@ export default async function Home() {
         </div>
       </section>
 
+      {/* 幹事・日程調整ガイド(日本語のみ) */}
+      {guides.length > 0 && (
+        <section>
+          <h2 className="text-center text-2xl font-extrabold tracking-tight text-slate-900">
+            幹事・日程調整ガイド
+          </h2>
+          <p className="mx-auto mt-3 max-w-xl text-center text-sm leading-relaxed text-slate-500">
+            メールやLINEの文例、幹事の段取り、候補日の出し方をまとめました。
+          </p>
+          <ul className="mt-6 grid gap-2 sm:grid-cols-2">
+            {guides.map((g) => (
+              <li key={g.slug}>
+                <Link
+                  href={pathForGuide(g.slug)}
+                  className="flex items-center gap-3 rounded-xl border border-slate-100 bg-white/80 px-4 py-3 text-sm font-medium text-slate-700 transition-colors hover:border-indigo-200 hover:bg-indigo-50/50"
+                >
+                  <IconBadge name="bookOpen" className="h-8 w-8 shrink-0 rounded-lg" />
+                  {g.heading}
+                  <span aria-hidden="true" className="ms-auto text-indigo-400">→</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-4 text-center">
+            <Link href={GUIDE_INDEX_PATH} className="text-sm font-semibold text-indigo-600 hover:underline">
+              ガイドをすべて見る →
+            </Link>
+          </p>
+        </section>
+      )}
+
       {/* 他ツールとの比較(その言語で用意しているものだけ) */}
       {compares.length > 0 && (
         <section>
@@ -268,13 +305,13 @@ export default async function Home() {
         <p className="mx-auto mt-2 max-w-md text-sm text-indigo-100">{L.ctaBody}</p>
         <div className="mx-auto mt-6 flex max-w-xs flex-col gap-2">
           <Link
-            href="/start"
+            href={lp("/start")}
             className="rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-indigo-700 shadow-sm transition-all hover:brightness-95 active:scale-[0.98]"
           >
             {L.heroCta}
           </Link>
           <Link
-            href="/signup"
+            href={lp("/signup")}
             className="rounded-full border border-white/40 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-white/10"
           >
             {m.common.signup}

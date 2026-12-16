@@ -6,6 +6,7 @@ import { comparePagesForLocale } from "@/lib/compare";
 import { USE_CASE_GROUPS, USE_CASE_GROUP_KEYS, USE_CASE_ICONS, type UseCaseGroupKey } from "@/lib/use-cases";
 import {
   EYECATCH_SIZE,
+  GUIDE_INDEX_PATH,
   USE_CASE_SLUGS,
   eyecatchPath,
   getMessages,
@@ -47,6 +48,8 @@ export default async function UseCaseIndexPage() {
   const P = m.useCasePage;
   const L = m.landing;
   const compares = comparePagesForLocale(locale);
+  // 公開ページへの内部リンクは表示中の言語のURLにする(各言語のページ同士をつなぐ)。
+  const lp = (pathname: string) => localizedPath(locale, pathname);
 
   const jsonLd = [
     {
@@ -81,7 +84,7 @@ export default async function UseCaseIndexPage() {
       <nav aria-label="breadcrumb" className="text-xs text-slate-400">
         <ol className="flex flex-wrap items-center gap-1.5">
           <li>
-            <Link href="/" className="hover:text-indigo-600 hover:underline">
+            <Link href={lp("/")} className="hover:text-indigo-600 hover:underline">
               {L.navHome}
             </Link>
           </li>
@@ -108,7 +111,7 @@ export default async function UseCaseIndexPage() {
             {USE_CASE_GROUPS[group].map((slug) => (
               <li key={slug}>
                 <Link
-                  href={pathForUseCase(slug)}
+                  href={lp(pathForUseCase(slug))}
                   className="flex items-center gap-3 rounded-xl border border-slate-100 bg-white/80 px-4 py-3 text-sm font-medium text-slate-700 transition-colors hover:border-indigo-200 hover:bg-indigo-50/50"
                 >
                   <IconBadge name={USE_CASE_ICONS[slug]} className="h-8 w-8 shrink-0 rounded-lg" />
@@ -120,6 +123,14 @@ export default async function UseCaseIndexPage() {
           </ul>
         </section>
       ))}
+
+      {locale === "ja" && (
+        <p className="text-center">
+          <Link href={GUIDE_INDEX_PATH} className="text-sm font-semibold text-indigo-600 hover:underline">
+            幹事・日程調整ガイド(文例・段取り)を読む →
+          </Link>
+        </p>
+      )}
 
       {compares.length > 0 && (
         <section>

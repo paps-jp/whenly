@@ -5,9 +5,11 @@ import { GoogleAnalytics } from "@/components/GoogleAnalytics";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { I18nProvider } from "@/lib/i18n/client";
 import {
+  COMPARE_INDEX_PATH,
   DEFAULT_LOCALE,
   EYECATCH_SIZE,
   FIXED_LOCALE_PATHS,
+  GUIDE_INDEX_PATH,
   LOCALES,
   OG_LOCALES,
   eyecatchPath,
@@ -142,14 +144,24 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     },
   ];
 
+  // 用途別一覧は全言語にあるので常に出す(全ページからの内部リンクになる)。
   const footerLinks = [
     { href: "/", label: L.navHome },
+    { href: "/use", label: m.useCasePage.indexHeading },
     { href: "/start", label: m.common.startWithoutAccount },
     { href: "/login", label: m.auth.organizerLogin },
     { href: "/member/login", label: m.auth.participantLogin },
   ];
 
   // 運営情報系のページは日本語のみで提供しているため、i18n辞書を使わず固定表記にする。
+  // ガイドと比較まとめも日本語のみなので、日本語表示のときだけ出す。
+  const contentLinks =
+    locale === "ja"
+      ? [
+          { href: GUIDE_INDEX_PATH, label: "幹事・日程調整ガイド" },
+          { href: COMPARE_INDEX_PATH, label: "日程調整ツールの比較" },
+        ]
+      : [];
   const legalLinks = [
     { href: "/about", label: "whenlyとは" },
     { href: "/security", label: "セキュリティ" },
@@ -173,7 +185,11 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           {children}
           <footer className="flex flex-col items-center gap-3 py-6 text-center text-xs text-slate-400 print:hidden">
             <nav aria-label="footer" className="flex flex-wrap justify-center gap-x-4 gap-y-1">
-              {footerLinks.map((l) => (
+              {[
+                // 公開ページへのリンクは表示中の言語のURL(/en/...)にする。
+                ...footerLinks.map((l) => ({ ...l, href: localizedPath(locale, l.href) })),
+                ...contentLinks,
+              ].map((l) => (
                 <Link key={l.href} href={l.href} className="hover:text-slate-600 hover:underline">
                   {l.label}
                 </Link>

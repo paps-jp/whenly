@@ -1,11 +1,15 @@
 import type { MetadataRoute } from "next";
+import { GUIDES } from "@/lib/guides";
 import {
+  COMPARE_INDEX_PATH,
   COMPARE_SLUGS,
+  GUIDE_INDEX_PATH,
   INDEXABLE_PATHS,
   LOCALES,
   NOINDEX_PUBLIC_PATHS,
   localizedPath,
   pathForCompare,
+  pathForGuide,
 } from "@/lib/i18n/config";
 
 const baseUrl = process.env.APP_BASE_URL ?? "https://whenly.paps.jp";
@@ -49,12 +53,29 @@ export default function sitemap(): MetadataRoute.Sitemap {
     priority: 0.3,
   }));
 
-  // 比較ページは対象ツールの言語で 1 本ずつ(言語別URLなし)。
-  const compareEntries = COMPARE_SLUGS.map((slug) => ({
-    url: `${baseUrl}${pathForCompare(slug)}`,
+  // 比較ページは対象ツールの言語で 1 本ずつ(言語別URLなし)。先頭は日本語のまとめページ。
+  const compareEntries = [COMPARE_INDEX_PATH, ...COMPARE_SLUGS.map(pathForCompare)].map((pathname) => ({
+    url: `${baseUrl}${pathname}`,
     changeFrequency: "monthly" as const,
     priority: 0.7,
   }));
 
-  return [...localizedEntries, ...compareEntries, ...staticEntries];
+  // 幹事・日程調整ガイド(日本語のみ)。記事ごとの最終更新日を lastModified に出す。
+  const latestGuideUpdate = GUIDES.map((g) => g.updated).sort().at(-1);
+  const guideEntries = [
+    {
+      url: `${baseUrl}${GUIDE_INDEX_PATH}`,
+      lastModified: latestGuideUpdate,
+      changeFrequency: "monthly" as const,
+      priority: 0.7,
+    },
+    ...GUIDES.map((g) => ({
+      url: `${baseUrl}${pathForGuide(g.slug)}`,
+      lastModified: g.updated,
+      changeFrequency: "monthly" as const,
+      priority: 0.7,
+    })),
+  ];
+
+  return [...localizedEntries, ...compareEntries, ...guideEntries, ...staticEntries];
 }
