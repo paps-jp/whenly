@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { StartGuestOrganizerForm } from "@/components/StartGuestOrganizerForm";
 import { IconBadge } from "@/components/Icons";
-import { GUIDES } from "@/lib/guides";
+import { GUIDES, GUIDE_CATEGORIES, getGuide } from "@/lib/guides";
 import {
   COMPARE_INDEX_PATH,
   EYECATCH_SIZE,
@@ -16,7 +16,7 @@ const baseUrl = process.env.APP_BASE_URL ?? "https://whenly.paps.jp";
 
 const TITLE = "幹事・日程調整ガイド｜例文とチェックリストで段取りが分かる";
 const DESCRIPTION =
-  "日程調整メールの例文、LINEでの出欠確認の文例、飲み会・忘年会・同窓会・歓送迎会の幹事の段取り、候補日の出し方、出欠表の作り方まで。そのまま使えるテンプレートつきで解説します。";
+  "日程調整メールの例文、日程変更や都合が合わないときの伝え方、LINEでの出欠確認の文例、飲み会・忘年会・新年会・送別会・同窓会の幹事の段取り、候補日の出し方まで。そのまま使えるテンプレートつきで解説します。";
 const HEADING = "幹事・日程調整ガイド";
 
 export const metadata: Metadata = {
@@ -85,21 +85,27 @@ export default function GuideIndexPage() {
         </p>
       </section>
 
-      <section>
-        <ul className="grid gap-4">
-          {GUIDES.map((g) => (
-            <li key={g.slug}>
-              <Link
-                href={pathForGuide(g.slug)}
-                className="block rounded-2xl border border-slate-100 bg-white/80 p-5 shadow-sm shadow-slate-200/50 backdrop-blur transition-colors hover:border-indigo-200 hover:bg-indigo-50/40"
-              >
-                <h2 className="text-base font-bold text-slate-900 sm:text-lg">{g.heading}</h2>
-                <p className="mt-2 text-sm leading-relaxed text-slate-600">{g.description}</p>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </section>
+      {GUIDE_CATEGORIES.map((c) => (
+        <section key={c.key} aria-labelledby={`guide-${c.key}`}>
+          <h2 id={`guide-${c.key}`} className="text-xl font-extrabold tracking-tight text-slate-900">
+            {c.heading}
+          </h2>
+          <p className="mt-2 text-sm leading-relaxed text-slate-500">{c.lead}</p>
+          <ul className="mt-5 grid gap-4">
+            {c.slugs.map(getGuide).map((g) => (
+              <li key={g.slug}>
+                <Link
+                  href={pathForGuide(g.slug)}
+                  className="block rounded-2xl border border-slate-100 bg-white/80 p-5 shadow-sm shadow-slate-200/50 backdrop-blur transition-colors hover:border-indigo-200 hover:bg-indigo-50/40"
+                >
+                  <h3 className="text-base font-bold text-slate-900 sm:text-lg">{g.heading}</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-slate-600">{g.description}</p>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
 
       <section className="rounded-3xl bg-gradient-to-br from-indigo-600 to-violet-600 px-6 py-10 text-center text-white shadow-lg shadow-indigo-300/40">
         <h2 className="text-2xl font-extrabold tracking-tight">{L.ctaHeading}</h2>

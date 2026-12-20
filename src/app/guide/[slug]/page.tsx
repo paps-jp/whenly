@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import { CopyLinkButton } from "@/components/CopyLinkButton";
 import { StartGuestOrganizerForm } from "@/components/StartGuestOrganizerForm";
 import { IconBadge } from "@/components/Icons";
-import { GUIDES, getGuide, type GuideBlock } from "@/lib/guides";
+import { getGuide, relatedGuides, type GuideBlock } from "@/lib/guides";
 import { USE_CASE_ICONS } from "@/lib/use-cases";
 import {
   COMPARE_INDEX_PATH,
@@ -142,12 +142,7 @@ export default async function GuidePage({
   const m = getMessages("ja");
   const L = m.landing;
   const pageUrl = `${baseUrl}${pathForGuide(slug)}`;
-  const others = GUIDES.filter((g) => g.slug !== slug);
-  // 関連記事は、同じ用途を扱う記事を優先して 4 件。
-  const related = [
-    ...others.filter((g) => g.useCases.some((u) => guide.useCases.includes(u))),
-    ...others.filter((g) => !g.useCases.some((u) => guide.useCases.includes(u))),
-  ].slice(0, 4);
+  const related = relatedGuides(slug);
 
   const jsonLd = [
     {

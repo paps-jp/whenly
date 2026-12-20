@@ -185,15 +185,30 @@ export const COMPARE_INDEX_PATH = "/compare";
 export const GUIDE_INDEX_PATH = "/guide";
 
 export const GUIDE_SLUGS = [
+  // メール・メッセージの文例
   "nittei-chousei-mail",
   "henshin-bunrei",
+  "nittei-henkou-mail",
+  "nittei-awanai",
+  "tsugou-kikikata",
+  "mensetsu-nittei-mail",
+  "kari-osae",
   "saisoku-bunrei",
-  "kaigi-nittei-chousei",
-  "nomikai-kanji",
-  "bounenkai-kanji",
-  "dousoukai-kanji",
-  "kangeikai-annai",
   "line-shukketsu-bunrei",
+  // 幹事の段取り
+  "nomikai-kanji",
+  "nomikai-anketo",
+  "bounenkai-kanji",
+  "shinnenkai-kanji",
+  "kangeikai-annai",
+  "soubetsukai-kanji",
+  "dousoukai-kanji",
+  // 日程調整の進め方
+  "nittei-chousei-yarikata",
+  "yotei-awaseru",
+  "nittei-anketo",
+  "google-form-nittei",
+  "kaigi-nittei-chousei",
   "kouhobi-dashikata",
   "shukketsuhyou-tsukurikata",
   "oozei-nittei-chousei",
