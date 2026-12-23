@@ -1,6 +1,6 @@
-# whenly メンテナンス Worker の生成スクリプト。
-# ロゴ(public/logo.png)を縮小して data URI として埋め込み、12言語の文言と一緒に src/index.js を書き出す。
-# 文言やレイアウトを変えたいときはこのファイルを編集して `python build.py` を実行する。
+# whenly メンテナンス Worker の文言・ロゴの生成スクリプト。
+# ロゴ(public/logo.png)を縮小して data URI にし、12言語の文言と一緒に src/generated.js を書き出す。
+# 文言を変えたいときはこのファイルを編集して `python build.py` を実行する。処理の本体は src/index.js(手書き)。
 import base64
 import io
 import json
@@ -31,150 +31,61 @@ MESSAGES = {
     "uk": {"title": "Триває технічне обслуговування", "body": "whenly тимчасово недоступний: ми переносимо сервер. Спробуйте ще раз за кілька хвилин.", "note": "Збережені відповіді та події нікуди не зникнуть. Сторінка оновиться автоматично.", "retry": "Оновити"},
 }
 
-WORKER = r'''// whenly メンテナンス用 Cloudflare Worker (build.py が生成。直接編集せず build.py を直す)
-//
-// whenly.paps.jp/* に割り当てる。通常はオリジン(Cloudflare Tunnel 経由の Next.js)へそのまま中継し、
-// トンネル断などでオリジンが 5xx(502/503/504/52x/530)を返したとき、または FORCE_MAINTENANCE=1 の
-// ときだけ whenly と同じ見た目のメンテナンス画面を 503 で返す。
-// アプリ自身の 500 は本物のエラーなので隠さない。
-
-const LOGO = "data:image/png;base64,__LOGO__";
-
-const MESSAGES = __MESSAGES__;
-
-const LOCALES = Object.keys(MESSAGES);
-const OUTAGE_STATUSES = new Set([502, 503, 504, 520, 521, 522, 523, 524, 525, 526, 527, 530]);
-
-function pickLocale(request) {
-  const url = new URL(request.url);
-  const seg = url.pathname.split("/")[1];
-  if (LOCALES.includes(seg)) return seg;
-  const cookie = request.headers.get("Cookie") || "";
-  const m = cookie.match(/(?:^|;\s*)whenly_lang=([a-z]{2})/);
-  if (m && LOCALES.includes(m[1])) return m[1];
-  const accept = (request.headers.get("Accept-Language") || "").toLowerCase();
-  for (const part of accept.split(",")) {
-    const tag = part.trim().split(";")[0].split("-")[0];
-    if (LOCALES.includes(tag)) return tag;
-  }
-  return "ja";
+# 予告・計画メンテナンス用の文言。{when} は作業の日時(日本時間)、{reason} は作業内容に置き換わる。
+#   label    … お知らせの見出し
+#   upcoming … 作業の前にサイトの上部へ出す予告
+#   ongoing  … 作業時間中、サイトがまだ見えているあいだに出す案内
+#   reason   … 作業内容(お知らせに reason があるときだけ出す)
+#   body     … 作業時間中、サイトが止まっているあいだのメンテナンス画面の本文
+#   overrun  … 予定の終了時刻を過ぎてもサイトが止まっているときの本文
+#   tz       … 日時のあとに添えるタイムゾーンの表記
+ANNOUNCE = {
+    "ja": {"label": "メンテナンスのお知らせ", "upcoming": "{when}にメンテナンスを行います。この間、whenly は一時的にご利用いただけません。", "ongoing": "ただいまメンテナンス作業中です。作業の予定は {when} です。一時的に接続できなくなることがあります。", "reason": "作業内容: {reason}", "body": "メンテナンス作業のため、whenly は一時的にご利用いただけません。作業の予定は {when} です。終わりしだい再開します。", "overrun": "作業が予定より長引いています。もうしばらくお待ちください。", "tz": "日本時間"},
+    "en": {"label": "Scheduled maintenance", "upcoming": "whenly will be temporarily unavailable for maintenance on {when}.", "ongoing": "Maintenance is in progress, scheduled for {when}. The service may be briefly unavailable.", "reason": "Reason: {reason}", "body": "whenly is temporarily unavailable for maintenance, scheduled for {when}. The service will be back as soon as the work is finished.", "overrun": "The work is taking longer than planned. Please bear with us a little longer.", "tz": "Japan time"},
+    "ko": {"label": "점검 안내", "upcoming": "{when}에 점검이 진행됩니다. 이 시간 동안 whenly를 일시적으로 이용할 수 없습니다.", "ongoing": "현재 점검 작업 중입니다. 작업 예정 시간은 {when}입니다. 일시적으로 접속이 되지 않을 수 있습니다.", "reason": "작업 내용: {reason}", "body": "점검 작업으로 whenly를 일시적으로 이용할 수 없습니다. 작업 예정 시간은 {when}입니다. 작업이 끝나는 대로 다시 이용하실 수 있습니다.", "overrun": "작업이 예정보다 길어지고 있습니다. 조금만 더 기다려 주세요.", "tz": "일본 시간"},
+    "zh": {"label": "维护通知", "upcoming": "我们将于 {when} 进行维护，期间 whenly 暂时无法使用。", "ongoing": "目前正在进行维护，计划时间为 {when}，期间可能暂时无法访问。", "reason": "维护内容：{reason}", "body": "由于正在维护，whenly 暂时无法使用。计划维护时间为 {when}，完成后将立即恢复。", "overrun": "维护时间比预期更长，请再稍候片刻。", "tz": "日本时间"},
+    "ru": {"label": "Технические работы", "upcoming": "{when} пройдут технические работы. В это время whenly будет временно недоступен.", "ongoing": "Сейчас идут технические работы. Плановое время: {when}. Сервис может быть временно недоступен.", "reason": "Причина: {reason}", "body": "whenly временно недоступен из-за технических работ. Плановое время работ: {when}. Сервис заработает сразу после их завершения.", "overrun": "Работы занимают больше времени, чем планировалось. Пожалуйста, подождите ещё немного.", "tz": "по японскому времени"},
+    "ar": {"label": "إشعار صيانة", "upcoming": "ستُجرى أعمال صيانة في {when}، وسيكون whenly غير متاح مؤقتًا خلال هذه الفترة.", "ongoing": "تجري أعمال الصيانة حاليًا. الموعد المقرر: {when}. قد تتعذر الخدمة مؤقتًا.", "reason": "السبب: {reason}", "body": "whenly غير متاح مؤقتًا بسبب أعمال الصيانة. الموعد المقرر للأعمال: {when}. ستعود الخدمة فور انتهاء الأعمال.", "overrun": "تستغرق الأعمال وقتًا أطول من المتوقع. يرجى الانتظار قليلًا.", "tz": "بتوقيت اليابان"},
+    "hi": {"label": "रखरखाव की सूचना", "upcoming": "{when} को रखरखाव किया जाएगा। इस दौरान whenly कुछ समय के लिए उपलब्ध नहीं रहेगा।", "ongoing": "अभी रखरखाव का काम चल रहा है। निर्धारित समय: {when}। सेवा कुछ समय के लिए उपलब्ध नहीं हो सकती।", "reason": "कारण: {reason}", "body": "रखरखाव के कारण whenly कुछ समय के लिए उपलब्ध नहीं है। काम का निर्धारित समय {when} है। काम पूरा होते ही सेवा फिर शुरू हो जाएगी।", "overrun": "काम में तय समय से ज़्यादा समय लग रहा है। कृपया थोड़ी देर और प्रतीक्षा करें।", "tz": "जापान समय"},
+    "es": {"label": "Aviso de mantenimiento", "upcoming": "Realizaremos tareas de mantenimiento el {when}. Durante ese tiempo, whenly no estará disponible temporalmente.", "ongoing": "Estamos realizando tareas de mantenimiento. Horario previsto: {when}. El servicio puede no estar disponible temporalmente.", "reason": "Motivo: {reason}", "body": "whenly no está disponible temporalmente por mantenimiento. Horario previsto: {when}. El servicio volverá en cuanto terminen los trabajos.", "overrun": "Los trabajos están tardando más de lo previsto. Te pedimos un poco más de paciencia.", "tz": "hora de Japón"},
+    "bn": {"label": "রক্ষণাবেক্ষণের বিজ্ঞপ্তি", "upcoming": "{when} রক্ষণাবেক্ষণের কাজ চলবে। এই সময়ে whenly সাময়িকভাবে ব্যবহার করা যাবে না।", "ongoing": "এখন রক্ষণাবেক্ষণের কাজ চলছে। নির্ধারিত সময়: {when}। সাময়িকভাবে সেবা বন্ধ থাকতে পারে।", "reason": "কারণ: {reason}", "body": "রক্ষণাবেক্ষণের কারণে whenly সাময়িকভাবে বন্ধ আছে। কাজের নির্ধারিত সময়: {when}। কাজ শেষ হলেই সেবা আবার চালু হবে।", "overrun": "কাজে নির্ধারিত সময়ের চেয়ে বেশি সময় লাগছে। অনুগ্রহ করে আরও কিছুক্ষণ অপেক্ষা করুন।", "tz": "জাপান সময়"},
+    "pt": {"label": "Aviso de manutenção", "upcoming": "Faremos uma manutenção em {when}. Nesse período, o whenly ficará temporariamente indisponível.", "ongoing": "Manutenção em andamento. Horário previsto: {when}. O serviço pode ficar temporariamente indisponível.", "reason": "Motivo: {reason}", "body": "O whenly está temporariamente indisponível para manutenção. Horário previsto: {when}. O serviço volta assim que o trabalho terminar.", "overrun": "O trabalho está demorando mais do que o previsto. Pedimos um pouco mais de paciência.", "tz": "horário do Japão"},
+    "id": {"label": "Pemberitahuan pemeliharaan", "upcoming": "Pemeliharaan akan dilakukan pada {when}. Selama waktu tersebut, whenly sementara tidak dapat digunakan.", "ongoing": "Pemeliharaan sedang berlangsung. Jadwal: {when}. Layanan mungkin sementara tidak dapat diakses.", "reason": "Alasan: {reason}", "body": "whenly sementara tidak dapat digunakan karena pemeliharaan. Jadwal pekerjaan: {when}. Layanan akan kembali segera setelah pekerjaan selesai.", "overrun": "Pekerjaan memakan waktu lebih lama dari rencana. Mohon tunggu sebentar lagi.", "tz": "waktu Jepang"},
+    "uk": {"label": "Технічні роботи", "upcoming": "{when} відбудуться технічні роботи. У цей час whenly буде тимчасово недоступний.", "ongoing": "Зараз тривають технічні роботи. Запланований час: {when}. Сервіс може бути тимчасово недоступний.", "reason": "Причина: {reason}", "body": "whenly тимчасово недоступний через технічні роботи. Запланований час робіт: {when}. Сервіс запрацює одразу після їх завершення.", "overrun": "Роботи тривають довше, ніж планувалося. Будь ласка, зачекайте ще трохи.", "tz": "за японським часом"},
 }
+assert set(ANNOUNCE) == set(MESSAGES)
+assert len({tuple(sorted(v)) for v in ANNOUNCE.values()}) == 1
 
-function escapeHtml(s) {
-  return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+# 種別(kind)ごとの文言。管理画面で選ぶ種別は power / maintenance / update / incident の 4 つ。
+#   kindPower / kindUpdate … 作業内容として出す言葉(maintenance は作業内容を出さない)
+#   incident*              … 種別が「障害」のときに label / upcoming / ongoing / body の代わりに使う
+ANNOUNCE_KINDS = {
+    "ja": {"kindPower": "電源設備の工事", "kindUpdate": "システムの更新", "incidentLabel": "障害のお知らせ", "incidentUpcoming": "{when}、障害のため whenly をご利用いただけない場合があります。ご不便をおかけします。", "incidentOngoing": "ただいま障害が発生しており、一時的にご利用いただけない場合があります。復旧までしばらくお待ちください。", "incidentBody": "障害のため、whenly は一時的にご利用いただけません。復旧までしばらくお待ちください。"},
+    "en": {"kindPower": "electrical work", "kindUpdate": "system update", "incidentLabel": "Service notice", "incidentUpcoming": "whenly may be unavailable on {when} due to an incident. We apologize for the inconvenience.", "incidentOngoing": "We are experiencing an incident, and the service may be temporarily unavailable. Please try again shortly.", "incidentBody": "whenly is temporarily unavailable due to an incident. Please try again shortly."},
+    "ko": {"kindPower": "전원 설비 공사", "kindUpdate": "시스템 업데이트", "incidentLabel": "장애 안내", "incidentUpcoming": "{when}, 장애로 인해 whenly를 이용하지 못할 수 있습니다. 불편을 드려 죄송합니다.", "incidentOngoing": "현재 장애가 발생하여 일시적으로 이용하지 못할 수 있습니다. 복구될 때까지 잠시 기다려 주세요.", "incidentBody": "장애로 인해 whenly를 일시적으로 이용할 수 없습니다. 복구될 때까지 잠시 기다려 주세요."},
+    "zh": {"kindPower": "电力设备施工", "kindUpdate": "系统更新", "incidentLabel": "故障通知", "incidentUpcoming": "{when} 期间，whenly 可能因故障无法使用。给您带来不便，敬请谅解。", "incidentOngoing": "目前发生故障，可能暂时无法使用。请稍候，我们正在恢复。", "incidentBody": "由于发生故障，whenly 暂时无法使用。请稍候，我们正在恢复。"},
+    "ru": {"kindPower": "работы на электрооборудовании", "kindUpdate": "обновление системы", "incidentLabel": "Сбой в работе", "incidentUpcoming": "{when} whenly может быть недоступен из-за сбоя. Приносим извинения за неудобства.", "incidentOngoing": "Сейчас произошёл сбой, и сервис может быть временно недоступен. Пожалуйста, подождите — мы восстанавливаем работу.", "incidentBody": "whenly временно недоступен из-за сбоя. Пожалуйста, подождите — мы восстанавливаем работу."},
+    "ar": {"kindPower": "أعمال في التجهيزات الكهربائية", "kindUpdate": "تحديث النظام", "incidentLabel": "إشعار عطل", "incidentUpcoming": "قد يتعذر استخدام whenly في {when} بسبب عطل. نعتذر عن الإزعاج.", "incidentOngoing": "يوجد عطل حاليًا، وقد تتعذر الخدمة مؤقتًا. يرجى الانتظار حتى تعود الخدمة.", "incidentBody": "whenly غير متاح مؤقتًا بسبب عطل. يرجى الانتظار حتى تعود الخدمة."},
+    "hi": {"kindPower": "बिजली उपकरणों का काम", "kindUpdate": "सिस्टम अपडेट", "incidentLabel": "गड़बड़ी की सूचना", "incidentUpcoming": "{when} को गड़बड़ी के कारण whenly उपलब्ध नहीं हो सकता। असुविधा के लिए खेद है।", "incidentOngoing": "अभी गड़बड़ी हुई है और सेवा कुछ समय के लिए उपलब्ध नहीं हो सकती। कृपया ठीक होने तक प्रतीक्षा करें।", "incidentBody": "गड़बड़ी के कारण whenly कुछ समय के लिए उपलब्ध नहीं है। कृपया ठीक होने तक प्रतीक्षा करें।"},
+    "es": {"kindPower": "trabajos en la instalación eléctrica", "kindUpdate": "actualización del sistema", "incidentLabel": "Aviso de incidencia", "incidentUpcoming": "Es posible que whenly no esté disponible el {when} debido a una incidencia. Disculpa las molestias.", "incidentOngoing": "Hay una incidencia en curso y el servicio puede no estar disponible temporalmente. Espera a que se restablezca.", "incidentBody": "whenly no está disponible temporalmente debido a una incidencia. Espera a que se restablezca."},
+    "bn": {"kindPower": "বৈদ্যুতিক সরঞ্জামের কাজ", "kindUpdate": "সিস্টেম আপডেট", "incidentLabel": "ত্রুটির বিজ্ঞপ্তি", "incidentUpcoming": "{when} ত্রুটির কারণে whenly ব্যবহার করা নাও যেতে পারে। অসুবিধার জন্য দুঃখিত।", "incidentOngoing": "এখন একটি ত্রুটি দেখা দিয়েছে, সাময়িকভাবে সেবা বন্ধ থাকতে পারে। ঠিক না হওয়া পর্যন্ত অনুগ্রহ করে অপেক্ষা করুন।", "incidentBody": "ত্রুটির কারণে whenly সাময়িকভাবে বন্ধ আছে। ঠিক না হওয়া পর্যন্ত অনুগ্রহ করে অপেক্ষা করুন।"},
+    "pt": {"kindPower": "obras na instalação elétrica", "kindUpdate": "atualização do sistema", "incidentLabel": "Aviso de falha", "incidentUpcoming": "O whenly pode ficar indisponível em {when} devido a uma falha. Pedimos desculpas pelo transtorno.", "incidentOngoing": "Há uma falha em andamento e o serviço pode ficar temporariamente indisponível. Aguarde o restabelecimento.", "incidentBody": "O whenly está temporariamente indisponível devido a uma falha. Aguarde o restabelecimento."},
+    "id": {"kindPower": "pekerjaan instalasi listrik", "kindUpdate": "pembaruan sistem", "incidentLabel": "Pemberitahuan gangguan", "incidentUpcoming": "whenly mungkin tidak dapat digunakan pada {when} karena gangguan. Mohon maaf atas ketidaknyamanannya.", "incidentOngoing": "Sedang terjadi gangguan dan layanan mungkin sementara tidak dapat diakses. Mohon tunggu hingga pulih.", "incidentBody": "whenly sementara tidak dapat digunakan karena gangguan. Mohon tunggu hingga pulih."},
+    "uk": {"kindPower": "роботи на електрообладнанні", "kindUpdate": "оновлення системи", "incidentLabel": "Збій у роботі", "incidentUpcoming": "{when} whenly може бути недоступний через збій. Перепрошуємо за незручності.", "incidentOngoing": "Зараз стався збій, і сервіс може бути тимчасово недоступний. Будь ласка, зачекайте — ми відновлюємо роботу.", "incidentBody": "whenly тимчасово недоступний через збій. Будь ласка, зачекайте — ми відновлюємо роботу."},
 }
+assert set(ANNOUNCE_KINDS) == set(MESSAGES)
+assert len({tuple(sorted(v)) for v in ANNOUNCE_KINDS.values()}) == 1
+for _l in ANNOUNCE:
+    ANNOUNCE[_l].update(ANNOUNCE_KINDS[_l])
 
-export function renderPage(locale) {
-  const t = MESSAGES[locale] || MESSAGES.ja;
-  const dir = locale === "ar" ? "rtl" : "ltr";
-  return `<!doctype html>
-<html lang="${locale}" dir="${dir}">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex">
-<meta http-equiv="refresh" content="30">
-<title>${escapeHtml(t.title)} | whenly</title>
-<link rel="icon" href="${LOGO}">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
-<style>
-  *{box-sizing:border-box}
-  html,body{height:100%;margin:0}
-  body{
-    font-family:"Manrope",ui-sans-serif,system-ui,-apple-system,"Segoe UI","Hiragino Sans","Noto Sans JP",sans-serif;
-    color:#0f172a;
-    background:radial-gradient(ellipse 80% 50% at 50% -20%,rgba(99,102,241,.12),transparent),linear-gradient(to bottom,#f7f7fb,#f7f7fb);
-    -webkit-font-smoothing:antialiased;
-    display:flex;flex-direction:column;min-height:100%;
-  }
-  main{flex:1;display:flex;align-items:center;justify-content:center;padding:64px 16px}
-  .card{width:100%;max-width:480px;background:rgba(255,255,255,.8);backdrop-filter:blur(8px);border:1px solid #f1f5f9;border-radius:16px;padding:40px 32px;text-align:center;box-shadow:0 1px 2px rgba(226,232,240,.5)}
-  .logo{width:56px;height:56px;border-radius:16px;box-shadow:0 10px 15px -3px rgba(165,180,252,.5);display:block;margin:0 auto 20px}
-  .brand{font-size:28px;font-weight:800;letter-spacing:-.02em;background:linear-gradient(to bottom right,#0f172a,#475569);-webkit-background-clip:text;background-clip:text;color:transparent;margin:0 0 20px}
-  .badge{display:inline-flex;align-items:center;gap:8px;border-radius:9999px;background:#fffbeb;color:#b45309;font-size:12px;font-weight:600;padding:6px 12px;margin-bottom:16px}
-  .dot{width:8px;height:8px;border-radius:9999px;background:#f59e0b;animation:pulse 1.4s ease-in-out infinite}
-  @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.7)}}
-  h1{font-size:22px;font-weight:800;letter-spacing:-.01em;margin:0 0 12px;line-height:1.35}
-  p{margin:0;color:#64748b;font-size:14px;line-height:1.7}
-  p.note{margin-top:12px;color:#94a3b8;font-size:12px}
-  a.btn{display:inline-block;margin-top:24px;border-radius:9999px;padding:10px 24px;font-size:14px;font-weight:600;color:#fff;text-decoration:none;background:linear-gradient(to right,#4f46e5,#7c3aed);box-shadow:0 1px 2px rgba(165,180,252,.5)}
-  a.btn:hover{filter:brightness(1.1)}
-  footer{padding:24px;text-align:center;font-size:12px;color:#94a3b8}
-  footer a{color:inherit;text-decoration:none}
-  footer a:hover{color:#475569;text-decoration:underline}
-</style>
-</head>
-<body>
-<main>
-  <div class="card">
-    <img class="logo" src="${LOGO}" alt="whenly" width="56" height="56">
-    <p class="brand">whenly</p>
-    <div class="badge"><span class="dot"></span>503 Service Unavailable</div>
-    <h1>${escapeHtml(t.title)}</h1>
-    <p>${escapeHtml(t.body)}</p>
-    <p class="note">${escapeHtml(t.note)}</p>
-    <a class="btn" href="javascript:location.reload()">${escapeHtml(t.retry)}</a>
-  </div>
-</main>
-<footer><a href="https://paps.jp" target="_blank" rel="noopener noreferrer">&copy; PAPS</a></footer>
-</body>
-</html>`;
-}
-
-function maintenanceResponse(request) {
-  const accept = request.headers.get("Accept") || "";
-  const wantsHtml = accept.includes("text/html") || accept === "*/*" || accept === "";
-  const headers = {
-    "Cache-Control": "no-store",
-    "Retry-After": "120",
-    "X-Robots-Tag": "noindex",
-    "X-Whenly-Maintenance": "1",
-  };
-  if (!wantsHtml) {
-    return new Response(JSON.stringify({ error: "maintenance" }), {
-      status: 503,
-      headers: { ...headers, "Content-Type": "application/json; charset=utf-8" },
-    });
-  }
-  return new Response(renderPage(pickLocale(request)), {
-    status: 503,
-    headers: { ...headers, "Content-Type": "text/html; charset=utf-8" },
-  });
-}
-
-export default {
-  async fetch(request, env) {
-    if (env.FORCE_MAINTENANCE === "1") {
-      return maintenanceResponse(request);
-    }
-    let response;
-    try {
-      response = await fetch(request);
-    } catch {
-      return maintenanceResponse(request);
-    }
-    if (OUTAGE_STATUSES.has(response.status)) {
-      return maintenanceResponse(request);
-    }
-    return response;
-  },
-};
-'''
-
-out = WORKER.replace("__LOGO__", LOGO_B64).replace("__MESSAGES__", json.dumps(MESSAGES, ensure_ascii=False, indent=2))
+dump = lambda o: json.dumps(o, ensure_ascii=False, indent=2)
+out = (
+    "// build.py が生成するファイル。直接編集せず build.py を直して `python build.py` を実行する。\n\n"
+    f'export const LOGO = "data:image/png;base64,{LOGO_B64}";\n\n'
+    f"export const MESSAGES = {dump(MESSAGES)};\n\n"
+    f"export const ANNOUNCE = {dump(ANNOUNCE)};\n"
+)
 os.makedirs(os.path.join(ROOT, "src"), exist_ok=True)
-with open(os.path.join(ROOT, "src", "index.js"), "w", encoding="utf-8", newline="\n") as f:
+with open(os.path.join(ROOT, "src", "generated.js"), "w", encoding="utf-8", newline="\n") as f:
     f.write(out)
-
-# ローカル確認用に日本語版をそのまま HTML として書き出す(git 管理外: preview/)
-os.makedirs(os.path.join(ROOT, "preview"), exist_ok=True)
-import subprocess, sys
-node = subprocess.run(
-    ["node", "--input-type=module", "-e",
-     "import('./src/index.js').then(m=>{for (const l of ['ja','en','ar']) require('fs').writeFileSync(`preview/${l}.html`, m.renderPage(l));console.log('preview ok')})"
-     .replace("require('fs')", "(await import('node:fs'))")],
-    cwd=ROOT, capture_output=True, text=True)
-print(node.stdout.strip(), node.stderr.strip()[:300])
-print("logo inline chars:", len(LOGO_B64), "| worker bytes:", len(out.encode()))
+print("logo inline chars:", len(LOGO_B64), "| generated.js bytes:", len(out.encode()))

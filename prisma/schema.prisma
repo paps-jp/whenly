@@ -132,3 +132,10 @@ model PasswordResetToken {
   usedAt    DateTime?
   createdAt DateTime  @default(now())
 }
+
+// サイト全体の設定(キーと値)。メンテナンスのお知らせ(key = "maintenance")を JSON で入れる。
+model Setting {
+  key       String   @id
+  value     String   @db.Text
+  updatedAt DateTime @updatedAt
+}
