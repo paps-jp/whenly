@@ -50,6 +50,40 @@ function AnswerToggle({
   );
 }
 
+// 表示のみの画面で、自分の回答を押せない丸として見せる。色は入力画面の選択中と同じ。
+function AnswerBadges({
+  options,
+  value,
+  emptyLabel,
+}: {
+  options: Option[];
+  value: string[];
+  emptyLabel: string;
+}) {
+  const selected = options
+    .map((o, i) => ({ o, i }))
+    .filter(({ o }) => value.includes(o.id));
+  if (selected.length === 0) {
+    return (
+      <span className="inline-flex h-11 items-center text-sm font-medium text-slate-400">
+        {emptyLabel}
+      </span>
+    );
+  }
+  return (
+    <div className="flex flex-wrap justify-end gap-2">
+      {selected.map(({ o, i }) => (
+        <span
+          key={o.id}
+          className={`flex h-11 min-w-11 items-center justify-center rounded-full px-2 text-sm font-bold ${TONE_ACTIVE[i % TONE_ACTIVE.length]}`}
+        >
+          {o.label}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 function answerText(m: Messages, options: Option[], optionIds: string[]) {
   if (optionIds.length === 0) return m.share.unanswered;
   return optionIds
@@ -72,6 +106,21 @@ export type ResponseDay = {
     counts: OptionCount[];
   }[];
 };
+
+// サーバーに保存されている自分の回答を、入力欄の初期値の形にする。
+function savedAnswers(upcomingDays: ResponseDay[]) {
+  const saved: Record<string, string[]> = {};
+  for (const day of upcomingDays) {
+    if (day.slots.length === 0) {
+      saved[`day:${day.id}`] = day.myAnswers;
+    } else {
+      for (const slot of day.slots) {
+        saved[`slot:${slot.id}`] = slot.myAnswers;
+      }
+    }
+  }
+  return saved;
+}
 
 export function ParticipationSummary({
   showNames,
@@ -119,19 +168,14 @@ export function EventResponseCard({
   const upcomingDays = days.filter((d) => !d.isPast);
   const pastDays = days.filter((d) => d.isPast);
 
-  const [answers, setAnswers] = useState<Record<string, string[]>>(() => {
-    const initial: Record<string, string[]> = {};
-    for (const day of upcomingDays) {
-      if (day.slots.length === 0) {
-        initial[`day:${day.id}`] = day.myAnswers;
-      } else {
-        for (const slot of day.slots) {
-          initial[`slot:${slot.id}`] = slot.myAnswers;
-        }
-      }
-    }
-    return initial;
-  });
+  const [answers, setAnswers] = useState<Record<string, string[]>>(() =>
+    savedAnswers(upcomingDays)
+  );
+
+  // 1 つでも回答が保存されていれば、まず表示のみの画面を出す。直すときは「回答を修正する」で入力画面へ。
+  const hasSavedAnswer = Object.values(savedAnswers(upcomingDays)).some((ids) => ids.length > 0);
+  const [mode, setMode] = useState<"view" | "edit">(hasSavedAnswer ? "view" : "edit");
+  const isView = mode === "view" && upcomingDays.length > 0;
 
   function toggleAnswer(key: string, optionId: string) {
     setAnswers((prev) => {
@@ -161,9 +205,25 @@ export function EventResponseCard({
         setMessage({ text: result.error, ok: false });
       } else {
         setMessage({ text: m.common.saved, ok: true });
+        // 回答が 1 つも無いまま保存したときは、表示のみにしても見せるものが無いので入力画面に残す。
+        if (Object.values(answers).some((ids) => ids.length > 0)) {
+          setMode("view");
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }
         router.refresh();
       }
     });
+  }
+
+  function startEdit() {
+    setMessage(null);
+    setMode("edit");
+  }
+
+  function cancelEdit() {
+    setAnswers(savedAnswers(upcomingDays));
+    setMessage(null);
+    setMode("view");
   }
 
   function yourAnswer(optionIds: string[]) {
@@ -185,8 +245,13 @@ export function EventResponseCard({
       )}
       <p className="mt-4 text-xs text-slate-400 print:hidden">
         {showParticipantNames ? m.share.namesShown : m.share.namesHidden}
-        {allowMultipleAnswers && m.share.multipleHint}
+        {!isView && allowMultipleAnswers && m.share.multipleHint}
       </p>
+      {isView && (
+        <p className="mt-3 rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-2 text-sm text-emerald-800 print:hidden">
+          {m.share.answeredHint}
+        </p>
+      )}
 
       {upcomingDays.length === 0 ? (
         <p className="mt-4 text-sm text-slate-500">{m.share.noUpcomingDates}</p>
@@ -216,11 +281,24 @@ export function EventResponseCard({
                     </p>
                   </div>
                   <div className="print:hidden">
-                    <AnswerToggle
-                      options={options}
-                      value={answers[`day:${day.id}`] ?? []}
-                      onToggle={(v) => toggleAnswer(`day:${day.id}`, v)}
-                    />
+                    {isView ? (
+                      <>
+                        <span className="sr-only">{yourAnswer(answers[`day:${day.id}`] ?? [])}</span>
+                        <div aria-hidden="true">
+                          <AnswerBadges
+                            options={options}
+                            value={answers[`day:${day.id}`] ?? []}
+                            emptyLabel={m.share.unanswered}
+                          />
+                        </div>
+                      </>
+                    ) : (
+                      <AnswerToggle
+                        options={options}
+                        value={answers[`day:${day.id}`] ?? []}
+                        onToggle={(v) => toggleAnswer(`day:${day.id}`, v)}
+                      />
+                    )}
                   </div>
                 </div>
               ) : (
@@ -243,11 +321,26 @@ export function EventResponseCard({
                         </div>
                       </div>
                       <div className="print:hidden">
-                        <AnswerToggle
-                          options={options}
-                          value={answers[`slot:${slot.id}`] ?? []}
-                          onToggle={(v) => toggleAnswer(`slot:${slot.id}`, v)}
-                        />
+                        {isView ? (
+                          <>
+                            <span className="sr-only">
+                              {yourAnswer(answers[`slot:${slot.id}`] ?? [])}
+                            </span>
+                            <div aria-hidden="true">
+                              <AnswerBadges
+                                options={options}
+                                value={answers[`slot:${slot.id}`] ?? []}
+                                emptyLabel={m.share.unanswered}
+                              />
+                            </div>
+                          </>
+                        ) : (
+                          <AnswerToggle
+                            options={options}
+                            value={answers[`slot:${slot.id}`] ?? []}
+                            onToggle={(v) => toggleAnswer(`slot:${slot.id}`, v)}
+                          />
+                        )}
                       </div>
                     </li>
                   ))}
@@ -294,14 +387,36 @@ export function EventResponseCard({
 
       {upcomingDays.length > 0 && (
         <div className="sticky bottom-0 mt-6 flex items-center justify-center gap-3 border-t border-slate-100 bg-[#f7f7fb]/95 py-4 backdrop-blur print:hidden">
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={isPending}
-            className="rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 px-7 py-2.5 text-sm font-semibold text-white shadow-sm shadow-indigo-300/50 transition-all hover:brightness-110 active:scale-[0.98] disabled:opacity-50"
-          >
-            {isPending ? m.common.saving : m.share.saveAnswers}
-          </button>
+          {isView ? (
+            <button
+              type="button"
+              onClick={startEdit}
+              className="rounded-full border border-slate-200 bg-white px-7 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition-all hover:border-indigo-300 hover:text-indigo-600 active:scale-[0.98]"
+            >
+              {m.share.editAnswers}
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={handleSave}
+                disabled={isPending}
+                className="rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 px-7 py-2.5 text-sm font-semibold text-white shadow-sm shadow-indigo-300/50 transition-all hover:brightness-110 active:scale-[0.98] disabled:opacity-50"
+              >
+                {isPending ? m.common.saving : m.share.saveAnswers}
+              </button>
+              {hasSavedAnswer && (
+                <button
+                  type="button"
+                  onClick={cancelEdit}
+                  disabled={isPending}
+                  className="rounded-full px-3 py-2.5 text-sm font-medium text-slate-500 transition-colors hover:text-slate-800 disabled:opacity-50"
+                >
+                  {m.share.cancelEdit}
+                </button>
+              )}
+            </>
+          )}
           {message && (
             <span
               className={`text-sm font-medium ${message.ok ? "text-emerald-600" : "text-red-600"}`}
